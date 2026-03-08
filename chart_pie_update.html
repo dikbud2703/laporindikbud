@@ -1,0 +1,456 @@
+```html
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<meta charset="utf-8">
+<title>WebGIS Lapor Dikbud Lingkungan Kampus FMIPA UI</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+margin:0;
+background:#f5f5f5;
+}
+
+.header{
+background:#2e7d32;
+color:white;
+padding:15px;
+text-align:center;
+font-size:20px;
+}
+
+.dashboard{
+display:flex;
+gap:10px;
+padding:10px;
+background:#eeeeee;
+}
+
+.card{
+background:white;
+flex:1;
+padding:10px;
+border-radius:8px;
+text-align:center;
+box-shadow:0 2px 5px rgba(0,0,0,0.1);
+}
+
+.card h3{
+margin:0;
+font-size:14px;
+}
+
+.card p{
+font-size:20px;
+font-weight:bold;
+margin:5px 0 0 0;
+color:#2e7d32;
+}
+
+.container{
+display:flex;
+height:calc(100vh - 120px);
+}
+
+#map{
+flex:2;
+}
+
+.form-panel{
+flex:1;
+padding:20px;
+background:white;
+overflow:auto;
+}
+
+input,select,textarea{
+width:100%;
+padding:8px;
+margin-bottom:10px;
+}
+
+button{
+width:100%;
+padding:10px;
+border:none;
+cursor:pointer;
+}
+
+.loc-btn{
+background:#1976d2;
+color:white;
+margin-bottom:10px;
+}
+
+.submit-btn{
+background:#2e7d32;
+color:white;
+}
+
+.legend {
+background:white;
+padding:10px;
+line-height:18px;
+color:#333;
+border-radius:6px;
+box-shadow:0 0 10px rgba(0,0,0,0.2);
+font-size:13px;
+}
+
+.legend i {
+width:18px;
+height:18px;
+float:left;
+margin-right:8px;
+opacity:0.9;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+WebGIS Lapor Dikbud Lingkungan FMIPA UI
+</div>
+
+<div class="dashboard">
+
+<div class="card"><h3>Total</h3><p id="total">0</p></div>
+<div class="card"><h3>Sampah</h3><p id="sampah">0</p></div>
+<div class="card"><h3>Parkir</h3><p id="parkir">0</p></div>
+<div class="card"><h3>Genangan</h3><p id="genangan">0</p></div>
+<div class="card"><h3>Fasilitas</h3><p id="fasilitas">0</p></div>
+<div class="card"><h3>Ruang Hijau</h3><p id="ruanghijau">0</p></div>
+
+</div>
+
+
+<div class="container">
+
+<div id="map"></div>
+
+<div class="form-panel">
+
+<label>Nama</label>
+<input type="text" id="nama" placeholder="Nama pelapor">
+
+<label>Jenis Masalah</label>
+
+<select id="masalah">
+<option>Sampah</option>
+<option>Parkir liar</option>
+<option>Genangan air</option>
+<option>Fasilitas rusak</option>
+<option>Ruang hijau</option>
+</select>
+
+<label>Deskripsi</label>
+
+<textarea id="deskripsi" placeholder="Jelaskan kondisi masalah"></textarea>
+
+<label>Upload Foto Bukti</label>
+<input type="file" id="foto">
+
+<button type="button" class="loc-btn" onclick="getLocation()">
+Gunakan Lokasi Saya
+</button>
+
+<button class="submit-btn" onclick="submitData()">
+Kirim Laporan
+</button>
+
+<div style="
+margin-top:20px;
+background:white;
+padding:10px;
+border-radius:8px;
+box-shadow:0 0 5px rgba(0,0,0,0.15);
+">
+
+<h4 style="text-align:center;margin:5px;">
+Perbandingan Status Laporan
+</h4>
+
+<canvas id="statusChart" style="max-height:220px;"></canvas>
+
+</div>
+
+</div>
+
+
+<script>
+
+/* ================= MAP ================= */
+
+var map = L.map('map').setView([-6.3689,106.8281],18);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+maxZoom:19
+}).addTo(map);
+
+var marker;
+var reportLat="";
+var reportLng="";
+
+
+function getLocation(){
+
+navigator.geolocation.getCurrentPosition(function(position){
+
+reportLat = position.coords.latitude;
+reportLng = position.coords.longitude;
+
+setMarker(reportLat,reportLng);
+
+});
+
+}
+
+
+map.on('click',function(e){
+
+reportLat = e.latlng.lat;
+reportLng = e.latlng.lng;
+
+setMarker(reportLat,reportLng);
+
+});
+
+
+function setMarker(lat,lng){
+
+if(marker){
+map.removeLayer(marker);
+}
+
+marker = L.marker([lat,lng]).addTo(map);
+
+}
+
+
+/* ================= SUBMIT ================= */
+
+function submitData(){
+
+if(reportLat=="" || reportLng==""){
+alert("Silakan pilih lokasi pada peta terlebih dahulu");
+return;
+}
+
+var nama=document.getElementById("nama").value;
+var masalah=document.getElementById("masalah").value;
+var deskripsi=document.getElementById("deskripsi").value;
+
+var file=document.getElementById("foto").files[0];
+
+if(!file){
+alert("Silakan upload foto bukti");
+return;
+}
+
+var reader=new FileReader();
+
+reader.onload=function(){
+
+var base64=reader.result.split(",")[1];
+
+var formData=new FormData();
+
+formData.append("nama",nama);
+formData.append("masalah",masalah);
+formData.append("deskripsi",deskripsi);
+formData.append("lat",reportLat);
+formData.append("lng",reportLng);
+formData.append("foto",base64);
+
+fetch("https://script.google.com/macros/s/AKfycbxiGfiwbrQ1BNxzbJXLlJEFSOCkIP9NQrgRzGbP7VCBQkflzAmNU2rlk-KEw4A_kgC8/exec",{
+method:"POST",
+body:formData
+})
+.then(res=>res.text())
+.then(data=>{
+alert("Laporan berhasil dikirim");
+location.reload();
+})
+.catch(err=>{
+console.log(err);
+alert("Gagal mengirim laporan");
+});
+
+};
+
+reader.readAsDataURL(file);
+
+}
+
+
+/* ================= ICON STATUS ================= */
+
+function getStatusIcon(status){
+
+if(status=="Terdata") return L.icon({iconUrl:"https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-violet.png",shadowUrl:"https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",iconSize:[25,41],iconAnchor:[12,41]});
+
+if(status=="Selesai") return L.icon({iconUrl:"https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png",shadowUrl:"https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",iconSize:[25,41],iconAnchor:[12,41]});
+
+if(status=="Progres"){
+return L.icon({
+iconUrl:"https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png",
+shadowUrl:"https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
+iconSize:[25,41],
+iconAnchor:[12,41]
+});
+}
+
+if(status=="Teradvokasikan") return L.icon({iconUrl:"https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-yellow.png",shadowUrl:"https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",iconSize:[25,41],iconAnchor:[12,41]});
+
+return new L.Icon.Default();
+
+}
+
+
+/* ================= LOAD DATA ================= */
+
+fetch("https://opensheet.elk.sh/14D_1A3mRZ0U4TqSSihpUR2aXIHY9HPD5I50h6_onA8M/Sheet1")
+.then(res => res.json())
+.then(data => {
+
+let total=0;
+let sampah=0;
+let parkir=0;
+let genangan=0;
+let fasilitas=0;
+let ruanghijau=0;
+
+let statusTerdata=0;
+let statusSelesai=0;
+let statusProgress=0;
+let statusAdvokasi=0;
+
+data.forEach(function(row){
+
+if(row.Status=="Terdata") statusTerdata++;
+if(row.Status=="Selesai") statusSelesai++;
+if(row.Status=="Progres") statusProgress++;
+if(row.Status=="Teradvokasikan") statusAdvokasi++;
+
+total++;
+
+if(row.Masalah=="Sampah") sampah++;
+if(row.Masalah=="Parkir liar") parkir++;
+if(row.Masalah=="Genangan air") genangan++;
+if(row.Masalah=="Fasilitas rusak") fasilitas++;
+if(row.Masalah=="Ruang hijau") ruanghijau++;
+
+var lat=parseFloat(row.Latitude);
+var lng=parseFloat(row.Longitude);
+
+if(isNaN(lat)||isNaN(lng)) return;
+
+var foto="";
+
+if(row.Bukti){
+foto="<br><a href='"+row.Bukti+"' target='_blank'>Lihat Foto Bukti</a>";
+}
+
+var laporanMarker=L.marker([lat,lng],{icon:getStatusIcon(row.Status)}).addTo(map);
+
+laporanMarker.bindPopup("<b>"+row.Masalah+"</b><br>"+row.Deskripsi+foto);
+
+});
+
+
+document.getElementById("total").innerText=total;
+document.getElementById("sampah").innerText=sampah;
+document.getElementById("parkir").innerText=parkir;
+document.getElementById("genangan").innerText=genangan;
+document.getElementById("fasilitas").innerText=fasilitas;
+document.getElementById("ruanghijau").innerText=ruanghijau;
+
+
+/* ================= CHART ================= */
+
+var ctx=document.getElementById('statusChart');
+
+new Chart(ctx,{
+
+type:'pie',
+
+data:{
+labels:[
+'Terdata',
+'Selesai',
+'Progres',
+'Teradvokasikan'
+],
+
+datasets:[{
+
+data:[
+statusTerdata,
+statusSelesai,
+statusProgress,
+statusAdvokasi
+],
+
+backgroundColor:[
+'purple',
+'green',
+'red',
+'yellow'
+]
+
+}]
+
+},
+
+options:{
+responsive:true,
+plugins:{
+legend:{
+position:'bottom'
+}
+}
+
+}
+
+});
+
+});
+
+
+/* ================= LEGEND ================= */
+
+var legend=L.control({position:'bottomright'});
+
+legend.onAdd=function(map){
+
+var div=L.DomUtil.create('div','legend');
+
+div.innerHTML+="<b>Status Laporan</b><br>";
+div.innerHTML+='<i style="background:purple"></i> Terdata<br>';
+div.innerHTML+='<i style="background:green"></i> Selesai<br>';
+div.innerHTML+='<i style="background:red"></i> Progres<br>';
+div.innerHTML+='<i style="background:yellow"></i> Teradvokasikan<br>';
+
+return div;
+
+};
+
+legend.addTo(map);
+
+</script>
+
+</body>
+</html>
+```
